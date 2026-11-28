@@ -80,6 +80,8 @@ describe("02-find-the-root-of-trust", () => {
     // caller-selected accounts; the fixed handler rejects the sysvar address first.
     const attacker = Keypair.generate();
     const attackerAllowlist = Keypair.generate();
+    assert.isFalse(attackerAllowlist.publicKey.equals(env.config));
+    assert.isFalse(attacker.publicKey.equals(env.oracle.publicKey));
     const attackerAllowlistData = Buffer.alloc(8 + 32 + 4 + 32);
     createHash("sha256")
       .update("account:Allowlist")
@@ -110,6 +112,7 @@ describe("02-find-the-root-of-trust", () => {
       message,
     });
     const fakeInstructions = Keypair.generate();
+    assert.isFalse(fakeInstructions.publicKey.equals(SYSVAR_INSTRUCTIONS_PUBKEY));
     const ixData = Buffer.from(forgedEd25519.data);
     const publicKeyOffset = ixData.readUInt16LE(6);
     const messageOffset = ixData.readUInt16LE(10);
@@ -164,12 +167,16 @@ describe("02-find-the-root-of-trust", () => {
     assert.equal(fakeProgramId.toBase58(), Ed25519Program.programId.toBase58());
     assert.equal(fakeSigner.toBase58(), new PublicKey(attackerAllowlistData.subarray(44, 76)).toBase58());
     assert.deepEqual(fakeMessage, message);
-    assert.isTrue(
+    // This is the old handler's authorization decision, stated as one predicate:
+    // it trusted the supplied account bytes, then accepted their signer and message.
+    // The assertion demonstrates the pre-fix hole; the transaction below exercises
+    // the fixed program and must reject this very same caller-controlled input.
+    const legacyHandlerWouldAuthorize =
       legacyAllowlistAccount!.owner.equals(env.program.programId)
-        && fakeSigner.equals(attacker.publicKey)
-        && fakeMessage.equals(message),
-      "the vulnerable sysvar, allowlist-key, and withdrawal-message checks all pass",
-    );
+      && fakeSigner.equals(attacker.publicKey)
+      && new PublicKey(legacyAllowlistAccount!.data.subarray(44, 76)).equals(fakeSigner)
+      && fakeMessage.equals(message);
+    assert.isTrue(legacyHandlerWouldAuthorize, "the pre-fix checks authorize the attacker's withdrawal");
 
     env.context.setAccount(fakeInstructions.publicKey, {
       lamports: 1_000_000,

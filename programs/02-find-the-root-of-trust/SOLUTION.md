@@ -21,8 +21,16 @@ Once that address check passes, `withdraw` reads instruction zero, explicitly ch
 
 ## One root for every instruction
 
-`initialize` creates the config PDA. `deposit` requires that same PDA and uses the mint recorded in it. `withdraw` requires that same PDA and uses its oracle keys and mint. No vault instruction accepts a caller-provided key list as an authorization source, so the same deterministic account anchors the vault's configuration across the flow.
+The single root is `find_program_address([b"config"], program_id)`. The accounts are wired as follows:
+
+| Instruction | Config account requirement | Trust data used |
+| --- | --- | --- |
+| `initialize` | Creates the config PDA with `init`, seed `b"config"`, and stores its bump | The initializing admin writes the initial oracle key set once |
+| `deposit` | Requires the config PDA with seed `b"config"` and its stored bump | Reads `config.mint` to constrain the mint receiving deposits |
+| `withdraw` | Requires the same config PDA with seed `b"config"` and its stored bump | Reads `config.mint` and `config.oracle_keys` before authorizing payment |
+
+There is no other vault instruction or caller-provided authorization account. The config PDA is initialized once and there is no key-rotation or allowlist replacement instruction, so every later vault operation refers to the same configuration root.
 
 ## Security tests
 
-The happy-path test confirms that the oracle keys read from the canonical config PDA authorize a matching withdrawal. Negative tests cover an ordinary account instead of the canonical sysvar, a non-Ed25519 instruction at index zero, a valid Ed25519 signature from a key absent from the config PDA, and a registered oracle signing a different withdrawal message. The exploit regression serializes the legacy program-owned allowlist account and fake sysvar bytes, asserts that the vulnerable key and message checks would pass, then confirms the fixed address check rejects the transaction before the vault balance changes.
+The happy-path test confirms that the oracle keys read from the canonical config PDA authorize a matching withdrawal. Negative tests cover an ordinary account instead of the canonical sysvar, a non-Ed25519 instruction at index zero, a valid Ed25519 signature from a key absent from the config PDA, and a registered oracle signing a different withdrawal message. The exploit regression creates a separate attacker key and caller-owned allowlist address, serializes the legacy allowlist and fake sysvar bytes, and evaluates the old handler's owner, key, and message predicates. Those predicates authorize the attacker's requested withdrawal before the test submits the same inputs to the fixed program and confirms rejection before the vault balance changes.
