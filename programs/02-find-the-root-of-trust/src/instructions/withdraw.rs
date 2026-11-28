@@ -40,6 +40,8 @@ pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
         ed25519_program::ID,
         VaultError::NotEd25519
     );
+    // Solana's Ed25519 precompile verified this prior transaction instruction. Parsing here
+    // binds that executed check to the configured oracle and this exact withdrawal.
     let signed = parse_ed25519(&signature_check)?;
     require!(
         ctx.accounts.config.oracle_keys.contains(&signed.pubkey),

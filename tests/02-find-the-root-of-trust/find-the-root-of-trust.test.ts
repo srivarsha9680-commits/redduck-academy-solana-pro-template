@@ -1,7 +1,15 @@
 import { assert } from "chai";
-import { Ed25519Program, Keypair, PublicKey } from "@solana/web3.js";
+import { createHash } from "crypto";
+import {
+  ComputeBudgetProgram,
+  Ed25519Program,
+  Keypair,
+  PublicKey,
+  SYSVAR_INSTRUCTIONS_PUBKEY,
+} from "@solana/web3.js";
+import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 
-import { oneToken, sendIxs, tokenBalance } from "../helpers";
+import { oneToken, tokenBalance } from "../helpers";
 import { VaultFixture, setupVault } from "./fixture";
 import { withdraw, withdrawalMessage } from "./actions";
 
@@ -38,28 +46,61 @@ describe("02-find-the-root-of-trust", () => {
     assert.isTrue(failed);
   });
 
-  it("blocks the forged-sysvar exploit that worked before the fix", async () => {
-    // Before the fix, every caller-selected input passed: this allowlist contains
-    // the attacker's key, and the fake sysvar below names that key and the exact
-    // withdrawal message. The transaction also carries the valid Ed25519 check.
-    // The vulnerable handler would accept those inputs; the fixed handler rejects
-    // the fake sysvar address before reading it.
-    const attacker = Keypair.generate();
-    const attackerAllowlist = Keypair.generate();
-    const allowlistIx = await env.program.methods
-      .createAllowlist([attacker.publicKey])
+  it("rejects an instruction at index zero that is not the Ed25519 program", async () => {
+    const amount = oneToken();
+    const withdrawIx = await env.program.methods
+      .withdraw(amount)
       .accountsPartial({
-        authority: env.payer.publicKey,
-        allowlist: attackerAllowlist.publicKey,
+        caller: env.payer.publicKey,
+        mint: env.mint,
+        recipientTokens: env.payerTokens,
+        instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+        tokenProgram: TOKEN_PROGRAM_ID,
       })
       .instruction();
-    await sendIxs(env.context, [env.payer, attackerAllowlist], allowlistIx);
-    const callerAllowlist = await env.program.account.allowlist.fetch(
+    let failed = false;
+    try {
+      await sendIxs(
+        env.context,
+        [env.payer],
+        ComputeBudgetProgram.setComputeUnitLimit({ units: 300_000 }),
+        withdrawIx,
+      );
+    } catch {
+      failed = true;
+    }
+    assert.isTrue(failed, "index zero must be the Ed25519 verification instruction");
+  });
+
+  it("blocks the forged-sysvar exploit that worked before the fix", async () => {
+    // Recreate the old program-owned Allowlist account format and fake instructions
+    // sysvar. The old handler's checks accept the key and message from these two
+    // caller-selected accounts; the fixed handler rejects the sysvar address first.
+    const attacker = Keypair.generate();
+    const attackerAllowlist = Keypair.generate();
+    const attackerAllowlistData = Buffer.alloc(8 + 32 + 4 + 32);
+    createHash("sha256")
+      .update("account:Allowlist")
+      .digest()
+      .copy(attackerAllowlistData, 0, 0, 8);
+    env.payer.publicKey.toBuffer().copy(attackerAllowlistData, 8);
+    attackerAllowlistData.writeUInt32LE(1, 40);
+    attacker.publicKey.toBuffer().copy(attackerAllowlistData, 44);
+    env.context.setAccount(attackerAllowlist.publicKey, {
+      lamports: 1_000_000,
+      data: attackerAllowlistData,
+      owner: env.program.programId,
+      executable: false,
+    });
+    const legacyAllowlistAccount = await env.context.banksClient.getAccount(
       attackerAllowlist.publicKey,
     );
-    assert.deepEqual(callerAllowlist.keys.map((key) => key.toBase58()), [
+    assert.isNotNull(legacyAllowlistAccount);
+    assert.isTrue(legacyAllowlistAccount!.owner.equals(env.program.programId));
+    assert.equal(
+      new PublicKey(legacyAllowlistAccount!.data.subarray(44, 76)).toBase58(),
       attacker.publicKey.toBase58(),
-    ]);
+    );
     const amount = oneToken();
     const message = withdrawalMessage(env.vault, env.payerTokens, amount);
     const forgedEd25519 = Ed25519Program.createInstructionWithPrivateKey({
@@ -79,6 +120,10 @@ describe("02-find-the-root-of-trust", () => {
       ixData.subarray(messageOffset, messageOffset + messageSize),
       message,
     );
+    assert.equal(
+      forgedEd25519.programId.toBase58(),
+      Ed25519Program.programId.toBase58(),
+    );
     const fakeSysvarData = Buffer.alloc(2 + 2 + 2 + 32 + 2 + ixData.length);
     let offset = 0;
     fakeSysvarData.writeUInt16LE(1, offset); // one instruction
@@ -92,6 +137,37 @@ describe("02-find-the-root-of-trust", () => {
     fakeSysvarData.writeUInt16LE(ixData.length, offset);
     offset += 2;
     ixData.copy(fakeSysvarData, offset);
+
+    // Evaluate the vulnerable implementation's exact decisions from the fake
+    // sysvar and caller-created allowlist: Ed25519 program, allowed key, message.
+    const fakeInstructionOffset = fakeSysvarData.readUInt16LE(2);
+    const fakeProgramId = new PublicKey(
+      fakeSysvarData.subarray(fakeInstructionOffset + 2, fakeInstructionOffset + 34),
+    );
+    const fakeDataLength = fakeSysvarData.readUInt16LE(fakeInstructionOffset + 34);
+    const fakeIxData = fakeSysvarData.subarray(
+      fakeInstructionOffset + 36,
+      fakeInstructionOffset + 36 + fakeDataLength,
+    );
+    const fakePubkeyOffset = fakeIxData.readUInt16LE(6);
+    const fakeMessageOffset = fakeIxData.readUInt16LE(10);
+    const fakeMessageSize = fakeIxData.readUInt16LE(12);
+    const fakeSigner = new PublicKey(
+      fakeIxData.subarray(fakePubkeyOffset, fakePubkeyOffset + 32),
+    );
+    const fakeMessage = fakeIxData.subarray(
+      fakeMessageOffset,
+      fakeMessageOffset + fakeMessageSize,
+    );
+    assert.equal(fakeProgramId.toBase58(), Ed25519Program.programId.toBase58());
+    assert.equal(fakeSigner.toBase58(), new PublicKey(attackerAllowlistData.subarray(44, 76)).toBase58());
+    assert.deepEqual(fakeMessage, message);
+    assert.isTrue(
+      legacyAllowlistAccount!.owner.equals(env.program.programId)
+        && fakeSigner.equals(attacker.publicKey)
+        && fakeMessage.equals(message),
+      "the vulnerable sysvar, allowlist-key, and withdrawal-message checks all pass",
+    );
 
     env.context.setAccount(fakeInstructions.publicKey, {
       lamports: 1_000_000,
