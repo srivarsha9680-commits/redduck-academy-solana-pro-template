@@ -1107,6 +1107,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "oracle_vault_vulnerable"
+version = "0.1.0"
+dependencies = [
+ "anchor-lang",
+ "anchor-spl",
+]
+
+[[package]]
 name = "oracle_vault"
 version = "0.1.0"
 dependencies = [

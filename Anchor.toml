@@ -7,6 +7,7 @@ skip-lint = true
 
 [programs.localnet]
 oracle_vault = "GfxMGdUbRtXDtG8fx2HGLoHhDjpa9syxZPvtefw7yksq"
+oracle_vault_vulnerable = "8zPei66fxeghgC7R9JJjpJ6ctmyXTSSUUSWktMeZrEaH"
 operator_free = "HReKhsVu24hzPjuWzM5Ak5qr8LC1HvtUZdghEikbNA4s"
 lazy_pool = "CdBnueUNxmd2eB2uTthggnoKXXnq71GzWBPU3TCjBADi"
 local_book = "EsEqChqQourPX4Ti8FA6P2PjxufNfW4iLBJckFbAEFbc"
