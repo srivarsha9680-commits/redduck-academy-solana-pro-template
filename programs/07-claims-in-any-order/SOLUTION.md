@@ -10,7 +10,11 @@ The Ed25519 instruction must be the preceding instruction from the canonical ins
 
 ## Why no nonce is needed
 
-A nonce ordered valid messages but prevented out-of-order delivery: if message 2 arrived before message 1, message 2 was rejected. It also only remembered sequence position, not the cumulative amount already paid. Simply removing the nonce while keeping delta messages would let the same signed `(device, 10)` claim be submitted repeatedly and pay 10 each time. The monotonic `paid` value instead tracks the economic total: old and repeated cumulative totals cannot increase it or pay again, and no nonce or message-history list is needed.
+A delta message means “pay this amount more.” For example, if the oracle signs `(device, +10)`, the first submission transfers 10. If the same signed message is submitted again, a delta-based handler that simply transfers the signed amount transfers another 10: the owner has received 20 even though the oracle authorized only one additional 10-token payment. Without a nonce or a record of used messages, the program has no way to distinguish that replay from a new +10 payment.
+
+This program instead interprets the signed value as a cumulative total: “the owner should have received 10 in total.” The first `(device, total=10)` claim transfers 10 and stores `paid = 10`; replaying those exact signed bytes finds `total <= paid` and transfers zero. A later `(device, total=30)` transfers only 20. This monotonic `paid` total makes old and repeated claims harmless and also lets totals arrive out of order, so neither a nonce nor a message-history list is needed.
+
+A nonce can reject an already-seen message, but it also forces messages into sequence: if message 2 arrives before message 1, message 2 may be rejected. A nonce alone does not express the total amount already paid. The `paid` field records that economic total directly.
 
 ## Boundary of oracle consent
 
