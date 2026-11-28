@@ -9,7 +9,7 @@ import {
 } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 
-import { findPDA, oneToken, tokenBalance } from "../helpers";
+import { findPDA, oneToken, sendIxs, tokenBalance } from "../helpers";
 import { VaultFixture, setupVault } from "./fixture";
 import { withdraw, withdrawalMessage } from "./actions";
 
@@ -36,6 +36,46 @@ describe("02-find-the-root-of-trust", () => {
       (await tokenBalance(env.context, env.vault)).toString(),
       oneToken().muln(900).toString(),
     );
+  });
+
+  it("deposits through the config PDA and refuses a caller-selected config", async () => {
+    const before = await tokenBalance(env.context, env.vault);
+    const depositIx = await env.program.methods
+      .deposit(oneToken())
+      .accountsPartial({
+        depositor: env.payer.publicKey,
+        config: env.config,
+        mint: env.mint,
+        depositorTokens: env.payerTokens,
+        vault: env.vault,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .instruction();
+    await sendIxs(env.context, [env.payer], depositIx);
+    assert.equal(
+      (await tokenBalance(env.context, env.vault) - before).toString(),
+      oneToken().toString(),
+    );
+
+    const forgedConfig = Keypair.generate().publicKey;
+    const rejectedIx = await env.program.methods
+      .deposit(oneToken())
+      .accountsPartial({
+        depositor: env.payer.publicKey,
+        config: forgedConfig,
+        mint: env.mint,
+        depositorTokens: env.payerTokens,
+        vault: env.vault,
+        tokenProgram: TOKEN_PROGRAM_ID,
+      })
+      .instruction();
+    let failed = false;
+    try {
+      await sendIxs(env.context, [env.payer], rejectedIx);
+    } catch {
+      failed = true;
+    }
+    assert.isTrue(failed, "deposit must reject a config outside the program's PDA");
   });
 
   it("rejects an ordinary account instead of the instructions sysvar", async () => {
