@@ -1,7 +1,7 @@
 use anchor_lang::prelude::*;
 use anchor_spl::token::{Mint, Token, TokenAccount};
 
-use crate::Config;
+use crate::{Config, MAX_ORACLE_KEYS, VaultError};
 
 #[derive(Accounts)]
 pub struct Initialize<'info> {
@@ -23,10 +23,20 @@ pub struct Initialize<'info> {
     pub system_program: Program<'info, System>,
 }
 
-pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
+pub fn initialize(ctx: Context<Initialize>, oracle_keys: Vec<Pubkey>) -> Result<()> {
+    require!(
+        !oracle_keys.is_empty() && oracle_keys.len() <= MAX_ORACLE_KEYS,
+        VaultError::TooManyKeys
+    );
+    let mut unique = oracle_keys.clone();
+    unique.sort();
+    unique.dedup();
+    require!(unique.len() == oracle_keys.len(), VaultError::DuplicateKey);
+
     ctx.accounts.config.set_inner(Config {
         admin: ctx.accounts.admin.key(),
         mint: ctx.accounts.mint.key(),
+        oracle_keys,
         bump: ctx.bumps.config,
     });
     Ok(())

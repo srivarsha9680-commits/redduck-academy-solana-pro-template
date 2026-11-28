@@ -1,8 +1,9 @@
 import { assert } from "chai";
+import { Ed25519Program, Keypair, PublicKey } from "@solana/web3.js";
 
 import { oneToken, tokenBalance } from "../helpers";
 import { VaultFixture, setupVault } from "./fixture";
-import { withdraw } from "./actions";
+import { withdraw, withdrawalMessage } from "./actions";
 
 describe("02-find-the-root-of-trust", () => {
   let env: VaultFixture;
@@ -21,5 +22,97 @@ describe("02-find-the-root-of-trust", () => {
       (await tokenBalance(env.context, env.vault)).toString(),
       oneToken().muln(900).toString(),
     );
+  });
+
+  it("rejects an ordinary account instead of the instructions sysvar", async () => {
+    let failed = false;
+    try {
+      await withdraw(env, oneToken(), env.payerTokens, env.oracle, env.payer.publicKey);
+    } catch {
+      failed = true;
+    }
+    assert.isTrue(failed);
+  });
+
+  it("blocks the forged-sysvar exploit that worked before the fix", async () => {
+    // Before the fix, withdraw decoded any caller-supplied account as the
+    // instructions sysvar. An attacker could put their own Ed25519 key and a
+    // matching withdrawal message in those bytes, then pair it with an
+    // attacker-controlled allowlist. The config PDA now anchors the key list,
+    // and the account address check rejects the forged source before parsing.
+    const attacker = Keypair.generate();
+    const amount = oneToken();
+    const message = withdrawalMessage(env.vault, env.payerTokens, amount);
+    const forgedEd25519 = Ed25519Program.createInstructionWithPrivateKey({
+      privateKey: attacker.secretKey,
+      message,
+    });
+    const fakeInstructions = Keypair.generate();
+    const ixData = Buffer.from(forgedEd25519.data);
+    const fakeSysvarData = Buffer.alloc(2 + 2 + 2 + 32 + 2 + ixData.length);
+    let offset = 0;
+    fakeSysvarData.writeUInt16LE(1, offset); // one instruction
+    offset += 2;
+    fakeSysvarData.writeUInt16LE(4, offset); // instruction starts after header
+    offset += 2;
+    fakeSysvarData.writeUInt16LE(0, offset); // no accounts
+    offset += 2;
+    forgedEd25519.programId.toBuffer().copy(fakeSysvarData, offset);
+    offset += 32;
+    fakeSysvarData.writeUInt16LE(ixData.length, offset);
+    offset += 2;
+    ixData.copy(fakeSysvarData, offset);
+
+    env.context.setAccount(fakeInstructions.publicKey, {
+      lamports: 1_000_000,
+      data: fakeSysvarData,
+      owner: PublicKey.default,
+      executable: false,
+    });
+
+    const vaultBefore = await tokenBalance(env.context, env.vault);
+    let failed = false;
+    try {
+      await withdraw(
+        env,
+        amount,
+        env.payerTokens,
+        attacker,
+        fakeInstructions.publicKey,
+        message,
+      );
+    } catch {
+      failed = true;
+    }
+    assert.isTrue(failed, "a forged instructions account must be rejected");
+    assert.equal(
+      (await tokenBalance(env.context, env.vault)).toString(),
+      vaultBefore.toString(),
+    );
+  });
+
+  it("rejects a valid signature from a key absent from the config PDA", async () => {
+    let failed = false;
+    try {
+      await withdraw(env, oneToken(), env.payerTokens, Keypair.generate());
+    } catch {
+      failed = true;
+    }
+    assert.isTrue(failed);
+  });
+
+  it("rejects a signature over a different withdrawal message", async () => {
+    const wrongMessage = withdrawalMessage(
+      env.vault,
+      Keypair.generate().publicKey,
+      oneToken(),
+    );
+    let failed = false;
+    try {
+      await withdraw(env, oneToken(), env.payerTokens, env.oracle, undefined, wrongMessage);
+    } catch {
+      failed = true;
+    }
+    assert.isTrue(failed);
   });
 });

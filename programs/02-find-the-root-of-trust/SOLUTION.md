@@ -1,17 +1,28 @@
-# Solution
+# Solution: Find the root of trust
 
-## The chain as you found it
+## The chain before the fix
 
-List the checks `withdraw` made in the given program, in order. For each one, name the account it depends on and say whether the caller could have created that account.
+`withdraw` depends on two facts before it transfers tokens:
 
-## Where the chain ended
+1. The instructions account contains the Ed25519 verification instruction for this transaction.
+2. The public key named by that instruction is authorized to approve withdrawals.
 
-Which account did the whole chain depend on, and how did your exploit test fake it?
+Originally, both facts came from caller-selected inputs. The handler passed the supplied instructions account to `load_instruction_unchecked`, which decoded bytes without checking the account address. It then compared the decoded public key with a caller-created allowlist. `create_allowlist` was permissionless, so an attacker could put their own key in a program-owned allowlist. Program ownership proved that the program wrote the account; it did not prove that its contents were authorized.
 
-## The root
+An attacker could therefore create an allowlist with their key, encode an Ed25519 instruction for their key and the exact withdrawal message in an ordinary account, and pass that account as `instructions`. Parsing those bytes did not prove that Solana's Ed25519 program had verified a signature. The key and message checks could both pass while the vault paid out.
 
-Which account is the root now, why can the caller not create it, and how does every other check in `withdraw` depend on it?
+## The chain after the fix
+
+The `config` account is the root for authorization. It is derived from `[b"config"]` under this program ID, and initialization creates it at that deterministic address. `initialize` validates the supplied oracle keys and stores them in this PDA along with the mint and bump. There is no permissionless allowlist instruction or allowlist account left in the authorization path.
+
+Before the handler runs, Anchor checks that the supplied `config` is the `[b"config"]` PDA using its stored bump. `withdraw` also constrains the mint to `config.mint`, and its vault is the `[b"vault"]` PDA. The `instructions` account has an address constraint equal to `sysvar::instructions::ID`. Anchor evaluates account constraints before entering the handler, so the handler cannot read a caller-chosen account as instruction data.
+
+Once that address check passes, `withdraw` reads instruction zero, parses it as an Ed25519 instruction, and requires its public key to be in `config.oracle_keys`. It builds the expected message from the vault, recipient token account, and requested amount, then requires the parsed signed message to match byte for byte. Only after these checks does it transfer tokens with the config PDA as the token authority.
 
 ## One root for every instruction
 
-Which other instructions read the config, and how do they check it?
+`initialize` creates the config PDA. `deposit` requires that same PDA and uses the mint recorded in it. `withdraw` requires that same PDA and uses its oracle keys and mint. No instruction accepts a caller-provided key list as an authorization source, so the same deterministic account anchors the vault's configuration across the flow.
+
+## Security tests
+
+The happy-path test confirms that a registered oracle can authorize the matching withdrawal. Negative tests cover a forged instructions account containing sysvar-shaped bytes, an ordinary account passed in place of the canonical sysvar, a valid Ed25519 instruction signed by a key absent from the config PDA, and a registered oracle signing a message for a different withdrawal. The forged-account test recreates the pre-fix attack input and confirms it is rejected before the vault balance changes.
