@@ -1,6 +1,7 @@
 import { assert } from "chai";
+import { Keypair, LAMPORTS_PER_SOL, SystemProgram } from "@solana/web3.js";
 
-import { getTime, oneToken, tokenBalance, timeTravel } from "../helpers";
+import { getTime, oneToken, sendIxs, tokenBalance, timeTravel } from "../helpers";
 import { MultisigFixture, setupMultisig } from "./fixture";
 import { approve, cancel, createProposal, execute, treasuryTransfer } from "./actions";
 
@@ -13,9 +14,23 @@ describe("06-proposal-anyone-can-execute", () => {
 
   it("executes an approved transfer from the treasury with the vault PDA signing", async () => {
     const [admin, bob] = env.members;
+    const stranger = Keypair.generate();
     assert.isFalse(
-      env.members.some((member) => member.publicKey.equals(env.stranger.publicKey)),
-      "the executor is a fresh non-member keypair",
+      env.members.some((member) => member.publicKey.equals(stranger.publicKey)),
+      "the newly generated executor is not one of the configured members",
+    );
+    assert.isNull(
+      await env.context.banksClient.getAccount(stranger.publicKey),
+      "the new keypair had no pre-existing account",
+    );
+    await sendIxs(
+      env.context,
+      [env.payer],
+      SystemProgram.transfer({
+        fromPubkey: env.payer.publicKey,
+        toPubkey: stranger.publicKey,
+        lamports: LAMPORTS_PER_SOL,
+      }),
     );
     const bobTokens = env.memberTokens(bob.publicKey);
     const transfer = treasuryTransfer(env, bobTokens, oneToken().muln(50));
@@ -25,7 +40,7 @@ describe("06-proposal-anyone-can-execute", () => {
     await approve(env, 1, bob);
 
     const before = await tokenBalance(env.context, bobTokens);
-    await execute(env, 1, env.stranger, transfer);
+    await execute(env, 1, stranger, transfer);
     const after = await tokenBalance(env.context, bobTokens);
 
     assert.equal((after - before).toString(), oneToken().muln(50).toString());

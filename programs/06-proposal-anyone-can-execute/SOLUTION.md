@@ -2,7 +2,7 @@
 
 ## Why execution is permissionless
 
-Execution needs no admin or member signature once the stored proposal reaches its threshold. The executor cannot choose a different action: the proposal PDA stores the target program, data, and ordered account metas. The handler checks every supplied account's key and writability, requires the target program account to match and be executable, and only permits a stored signer meta for the vault PDA. A stranger can pay the transaction fee and trigger an approved action but cannot change it.
+Execution needs no admin or member signature once the stored proposal reaches its threshold. The executor cannot choose a different action: the proposal PDA stores the target program, data, and ordered account metas. The handler checks every supplied account's key and writability, requires the target program account to match and be executable, and only permits a stored signer meta for the vault PDA. The success test generates a new keypair inside the test, confirms it is absent from the member list and has no pre-existing account, funds it for fees, and uses it to trigger the approved transfer.
 
 ## What the vault signs
 
