@@ -48,6 +48,9 @@ pub fn initialize(ctx: Context<Initialize>, params: MarketParams) -> Result<()> 
         max_price_age: params.max_price_age,
         borrow_ltv_bps: params.borrow_ltv_bps,
         liquidation_ltv_bps: params.liquidation_ltv_bps,
+        collateral_average: 0,
+        collateral_average_updated_at: 0,
+        has_collateral_average: false,
         bump: ctx.bumps.market,
     });
     Ok(())

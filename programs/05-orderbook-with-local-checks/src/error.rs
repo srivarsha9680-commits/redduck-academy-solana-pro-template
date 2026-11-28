@@ -14,4 +14,6 @@ pub enum BookError {
     NotOwner,
     #[msg("The hint does not point to the right place for this price")]
     BadHint,
+    #[msg("An order must lock a positive amount")]
+    InvalidOrder,
 }

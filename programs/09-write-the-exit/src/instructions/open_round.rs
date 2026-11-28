@@ -26,6 +26,7 @@ pub fn open_round(ctx: Context<OpenRound>, id: u64, deadline: i64) -> Result<()>
         deadline,
         pot: 0,
         settled: false,
+        refund_started: false,
         bump: ctx.bumps.round,
     });
     Ok(())

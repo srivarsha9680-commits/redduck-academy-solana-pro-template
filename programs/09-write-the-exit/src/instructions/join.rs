@@ -52,6 +52,7 @@ pub fn join(ctx: Context<Join>, amount: u64) -> Result<()> {
         &mut ctx.accounts.entry,
         ctx.accounts.player.key(),
         amount,
+        false,
         ctx.bumps.entry,
     )
 }
@@ -61,6 +62,7 @@ pub fn record_entry(
     entry: &mut Account<Entry>,
     player: Pubkey,
     amount: u64,
+    refunded: bool,
     bump: u8,
 ) -> Result<()> {
     round.pot = round
@@ -71,6 +73,7 @@ pub fn record_entry(
         round: round.key(),
         player,
         amount,
+        refunded,
         bump,
     });
     Ok(())

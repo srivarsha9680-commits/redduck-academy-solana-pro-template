@@ -17,14 +17,48 @@ pub struct PlaceOrder<'info> {
     pub token_program: Program<'info, Token>,
 }
 
-/// Places an order. `hint` is the cell the new order should go after, or `None` for the head.
-/// The given program ignores the hint and walks the list from the head instead.
+/// Places an order using only the supplied insertion hint and its adjacent cell.
 pub fn place_order(
     ctx: Context<PlaceOrder>,
     price: u64,
     size: u64,
-    _hint: Option<u16>,
+    hint: Option<u16>,
 ) -> Result<()> {
+    require!(size > 0, BookError::InvalidOrder);
+    let (cell, after) = {
+        let book = ctx.accounts.book.load()?;
+        let cell = book.free_head;
+        require!(cell != NONE, BookError::BookFull);
+
+        let after = match hint {
+            Some(index) => {
+                require!(index != NONE, BookError::BadHint);
+                index
+            }
+            None => NONE,
+        };
+        let next = if after == NONE {
+            let head = book.head;
+            if head != NONE {
+                let head_cell = book.cells.get(head as usize).ok_or(BookError::BadHint)?;
+                require!(head_cell.alive == 1 && head_cell.prev == NONE, BookError::BadHint);
+                require!(head_cell.price < price, BookError::BadHint);
+            }
+            head
+        } else {
+            let hint_cell = book.cells.get(after as usize).ok_or(BookError::BadHint)?;
+            require!(hint_cell.alive == 1 && hint_cell.price >= price, BookError::BadHint);
+            let next = hint_cell.next;
+            if next != NONE {
+                let next_cell = book.cells.get(next as usize).ok_or(BookError::BadHint)?;
+                require!(next_cell.alive == 1 && next_cell.prev == after, BookError::BadHint);
+                require!(next_cell.price < price, BookError::BadHint);
+            }
+            next
+        };
+        (cell, after)
+    };
+
     transfer_checked(
         CpiContext::new(
             ctx.accounts.token_program.to_account_info(),
@@ -40,27 +74,10 @@ pub fn place_order(
     )?;
 
     let mut book = ctx.accounts.book.load_mut()?;
-    let cell = book.free_head;
-    require!(cell != NONE, BookError::BookFull);
+    require!(book.free_head == cell, BookError::BadHint);
     book.free_head = book.cells[cell as usize].next;
 
-    // Walk from the head until the next order is cheaper than the new one. Older orders at the
-    // same price stay in front. This is the O(n) part.
-    let mut after = NONE;
-    let mut cursor = book.head;
-    while cursor != NONE && book.cells[cursor as usize].price >= price {
-        after = cursor;
-        cursor = book.cells[cursor as usize].next;
-    }
-
-    link(
-        &mut book,
-        cell,
-        after,
-        ctx.accounts.owner.key(),
-        price,
-        size,
-    );
+    link(&mut book, cell, after, ctx.accounts.owner.key(), price, size);
     Ok(())
 }
 

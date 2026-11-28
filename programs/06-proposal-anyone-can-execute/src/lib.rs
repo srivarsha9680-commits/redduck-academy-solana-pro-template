@@ -33,6 +33,10 @@ pub mod open_multisig {
         instructions::approve(ctx)
     }
 
+    pub fn cancel(ctx: Context<Cancel>) -> Result<()> {
+        instructions::cancel(ctx)
+    }
+
     pub fn execute<'info>(ctx: Context<'_, '_, 'info, 'info, Execute<'info>>) -> Result<()> {
         instructions::execute(ctx)
     }

@@ -29,12 +29,13 @@ export const withdraw = async (
   signer: Keypair = env.oracle,
   instructions: PublicKey = SYSVAR_INSTRUCTIONS_PUBKEY,
   messageOverride?: Buffer,
+  legacyAllowlist?: PublicKey,
 ) => {
   const signatureCheck = Ed25519Program.createInstructionWithPrivateKey({
     privateKey: signer.secretKey,
     message: messageOverride ?? withdrawalMessage(env.vault, recipientTokens, amount),
   });
-  const ix = await env.program.methods
+  const method = env.program.methods
     .withdraw(amount)
     .accountsPartial({
       caller: env.payer.publicKey,
@@ -42,7 +43,12 @@ export const withdraw = async (
       recipientTokens,
       instructions,
       tokenProgram: TOKEN_PROGRAM_ID,
-    })
-    .instruction();
+    });
+  if (legacyAllowlist) {
+    method.remainingAccounts([
+      { pubkey: legacyAllowlist, isSigner: false, isWritable: false },
+    ]);
+  }
+  const ix = await method.instruction();
   await sendIxs(env.context, [env.payer], signatureCheck, ix);
 };

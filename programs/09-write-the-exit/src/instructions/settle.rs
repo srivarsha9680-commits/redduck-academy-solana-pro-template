@@ -24,10 +24,12 @@ pub struct Settle<'info> {
 pub fn settle(ctx: Context<Settle>) -> Result<()> {
     let round = &mut ctx.accounts.round;
     require!(!round.settled, RoundError::AlreadySettled);
+    require!(!round.refund_started, RoundError::RefundsStarted);
     require!(
         Clock::get()?.unix_timestamp >= round.deadline,
         RoundError::RoundNotEnded
     );
+    require!(!ctx.accounts.winner_entry.refunded, RoundError::AlreadyRefunded);
     round.settled = true;
     let seeds: &[&[u8]] = &[b"config", &[ctx.accounts.config.bump]];
     transfer_checked(

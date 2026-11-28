@@ -13,11 +13,11 @@ An attacker could therefore create an allowlist with their key, encode an Ed2551
 
 ## The chain after the fix
 
-The `config` account is the root for authorization. It is derived from `[b"config"]` under this program ID, and initialization creates it at that deterministic address. `initialize` validates the supplied oracle keys and stores them in this PDA along with the mint and bump. There is no permissionless allowlist instruction or allowlist account left in the authorization path.
+The `config` account is the root for authorization. It is derived from `[b"config"]` under this program ID, and initialization creates it at that deterministic address. `initialize` validates the supplied oracle keys and stores them in this PDA along with the mint and bump. A permissionless legacy `create_allowlist` remains so the regression test can construct the original attacker-controlled input, but no withdrawal reads that account.
 
 Before the handler runs, Anchor checks that the supplied `config` is the `[b"config"]` PDA using its stored bump. `withdraw` also constrains the mint to `config.mint`, and its vault is the `[b"vault"]` PDA. The `instructions` account has an address constraint equal to `sysvar::instructions::ID`. Anchor evaluates account constraints before entering the handler, so the handler cannot read a caller-chosen account as instruction data.
 
-Once that address check passes, `withdraw` reads instruction zero, parses it as an Ed25519 instruction, and requires its public key to be in `config.oracle_keys`. It builds the expected message from the vault, recipient token account, and requested amount, then requires the parsed signed message to match byte for byte. Only after these checks does it transfer tokens with the config PDA as the token authority.
+Once that address check passes, `withdraw` reads instruction zero, explicitly checks that its program ID is Solana's Ed25519 precompile, parses the instruction, and requires its public key to be in `config.oracle_keys`. It builds the expected message from the vault, recipient token account, and requested amount, then requires the parsed signed message to match byte for byte. Only after these checks does it transfer tokens with the config PDA as the token authority.
 
 ## One root for every instruction
 

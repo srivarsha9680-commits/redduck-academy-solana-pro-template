@@ -81,10 +81,31 @@ export const execute = async (
   ];
   const ix = await env.program.methods
     .execute()
-    .accountsPartial({ admin: executor.publicKey, proposal: env.proposal(id) })
+    .accountsPartial({
+      executor: executor.publicKey,
+      config: env.config,
+      proposal: env.proposal(id),
+      vault: env.vault,
+    })
     .remainingAccounts(accounts)
     .instruction();
   await sendIxs(env.context, [executor], ix);
+};
+
+export const cancel = async (
+  env: MultisigFixture,
+  id: number,
+  caller: Keypair,
+) => {
+  const ix = await env.program.methods
+    .cancel()
+    .accountsPartial({
+      caller: caller.publicKey,
+      config: env.config,
+      proposal: env.proposal(id),
+    })
+    .instruction();
+  await sendIxs(env.context, [caller], ix);
 };
 
 export { TOKEN_PROGRAM_ID };

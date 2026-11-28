@@ -12,6 +12,6 @@ pub enum ClaimError {
     WrongSigner,
     #[msg("The signed message does not match this claim")]
     MessageMismatch,
-    #[msg("The nonce is not the next one")]
-    BadNonce,
+    #[msg("The instructions account is not the canonical sysvar")]
+    WrongInstructionsSysvar,
 }

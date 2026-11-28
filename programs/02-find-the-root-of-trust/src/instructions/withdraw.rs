@@ -1,4 +1,5 @@
 use anchor_lang::prelude::*;
+use anchor_lang::solana_program::ed25519_program;
 use anchor_lang::solana_program::sysvar;
 use anchor_spl::token::{transfer_checked, Mint, Token, TokenAccount, TransferChecked};
 
@@ -34,6 +35,11 @@ pub fn withdrawal_message(vault: &Pubkey, recipient_tokens: &Pubkey, amount: u64
 pub fn withdraw(ctx: Context<Withdraw>, amount: u64) -> Result<()> {
     // The account constraint above is evaluated before this function can read sysvar data.
     let signature_check = load_instruction_unchecked(0, &ctx.accounts.instructions)?;
+    require_keys_eq!(
+        signature_check.program_id,
+        ed25519_program::ID,
+        VaultError::NotEd25519
+    );
     let signed = parse_ed25519(&signature_check)?;
     require!(
         ctx.accounts.config.oracle_keys.contains(&signed.pubkey),

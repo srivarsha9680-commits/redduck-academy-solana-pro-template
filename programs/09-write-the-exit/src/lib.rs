@@ -39,4 +39,12 @@ pub mod round_exit {
     pub fn settle(ctx: Context<Settle>) -> Result<()> {
         instructions::settle(ctx)
     }
+
+    pub fn refund(ctx: Context<Refund>) -> Result<()> {
+        instructions::refund(ctx)
+    }
+
+    pub fn change_dex(ctx: Context<ChangeDex>, new_program: Pubkey) -> Result<()> {
+        instructions::change_dex(ctx, new_program)
+    }
 }

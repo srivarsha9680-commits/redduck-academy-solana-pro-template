@@ -11,6 +11,9 @@ pub struct Market {
     pub max_price_age: u64,
     pub borrow_ltv_bps: u16,
     pub liquidation_ltv_bps: u16,
+    pub collateral_average: u64,
+    pub collateral_average_updated_at: i64,
+    pub has_collateral_average: bool,
     pub bump: u8,
 }
 

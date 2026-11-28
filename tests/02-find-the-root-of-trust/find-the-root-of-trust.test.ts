@@ -1,7 +1,7 @@
 import { assert } from "chai";
 import { Ed25519Program, Keypair, PublicKey } from "@solana/web3.js";
 
-import { oneToken, tokenBalance } from "../helpers";
+import { oneToken, sendIxs, tokenBalance } from "../helpers";
 import { VaultFixture, setupVault } from "./fixture";
 import { withdraw, withdrawalMessage } from "./actions";
 
@@ -41,6 +41,21 @@ describe("02-find-the-root-of-trust", () => {
     // attacker-controlled allowlist. The config PDA now anchors the key list,
     // and the account address check rejects the forged source before parsing.
     const attacker = Keypair.generate();
+    const attackerAllowlist = Keypair.generate();
+    const allowlistIx = await env.program.methods
+      .createAllowlist([attacker.publicKey])
+      .accountsPartial({
+        authority: env.payer.publicKey,
+        allowlist: attackerAllowlist.publicKey,
+      })
+      .instruction();
+    await sendIxs(env.context, [env.payer, attackerAllowlist], allowlistIx);
+    const callerAllowlist = await env.program.account.allowlist.fetch(
+      attackerAllowlist.publicKey,
+    );
+    assert.deepEqual(callerAllowlist.keys.map((key) => key.toBase58()), [
+      attacker.publicKey.toBase58(),
+    ]);
     const amount = oneToken();
     const message = withdrawalMessage(env.vault, env.payerTokens, amount);
     const forgedEd25519 = Ed25519Program.createInstructionWithPrivateKey({
@@ -80,6 +95,7 @@ describe("02-find-the-root-of-trust", () => {
         attacker,
         fakeInstructions.publicKey,
         message,
+        attackerAllowlist.publicKey,
       );
     } catch {
       failed = true;

@@ -12,4 +12,14 @@ pub enum RoundError {
     AlreadySettled,
     #[msg("The swap returned less than the minimum")]
     SlippageExceeded,
+    #[msg("The round is still within its settlement period")]
+    RefundTooEarly,
+    #[msg("This entry was already refunded")]
+    AlreadyRefunded,
+    #[msg("A round that has started refunding cannot be settled")]
+    RefundsStarted,
+    #[msg("A swap venue change is already pending or does not match it")]
+    InvalidDexChange,
+    #[msg("The swap venue change delay has not elapsed")]
+    DexChangeTooEarly,
 }

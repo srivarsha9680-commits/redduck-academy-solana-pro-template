@@ -1,17 +1,17 @@
-# Solution
+# Solution: Claims in any order
 
-## Why a total commutes and a step does not
+## Cumulative totals commute
 
-Show with two messages what happens to the paid amount in each order, and what a duplicate does, for the given program and for yours.
+The oracle signs `(device, cumulative_total)`. If 10 tokens and then 30 tokens arrive, the program pays 10 and then 20. If 30 arrives first, it pays 30 and then ignores the older total of 10. Both orders leave `paid = 30` and the owner's balance increased by 30. Repeating 30 also pays zero the second time.
 
-## What the program compares
+## What claim compares
 
-What does `claim` compare the message with, and what does it never compare it with?
+The Ed25519 instruction must be the preceding instruction from the canonical instructions sysvar, its signer must equal the oracle in the config PDA, and its message must equal the device key plus the requested total. After signature validation, claim compares that total only with `device.paid`. A larger total pays the difference and advances `paid`; an equal or smaller total returns without a transfer or state change.
 
-## Why the nonce could go
+## Why no nonce is needed
 
-What did the nonce guarantee, what did it not guarantee, and what makes it unnecessary in your version?
+A nonce ordered valid messages but prevented out-of-order delivery: if message 2 arrived before message 1, message 2 was rejected. It also only remembered sequence position, not the cumulative amount already paid. The monotonic `paid` value provides replay protection for the economic effect: old and repeated totals cannot increase it or pay again, and no message-history list is needed.
 
-## The boundary of the oracle's consent
+## Boundary of oracle consent
 
-What exactly does the oracle sign, and what can a claim never do beyond what was signed?
+The oracle consents to one device's cumulative total. A claimant cannot redirect payment because the device PDA fixes the owner and the owner token account must belong to that owner. Claim cannot pay more than the signed total, and the difference is bounded by the current paid state. The vault PDA remains the transfer authority.

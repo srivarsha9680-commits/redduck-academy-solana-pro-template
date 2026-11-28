@@ -1,6 +1,6 @@
 import { assert } from "chai";
 
-import { oneToken, toBN, tokenBalance } from "../helpers";
+import { oneToken, tokenBalance } from "../helpers";
 import { ClaimsFixture, setupClaims } from "./fixture";
 import { claim } from "./actions";
 
@@ -11,13 +11,42 @@ describe("07-claims-in-any-order", () => {
     env = await setupClaims();
   });
 
-  it("pays a reward the oracle signed", async () => {
-    await claim(env, oneToken().muln(10), toBN(1));
+  const assertPaidTotal = async (expected: number) => {
+    const amount = oneToken().muln(expected);
     assert.equal(
       (await tokenBalance(env.context, env.ownerTokens)).toString(),
-      oneToken().muln(10).toString(),
+      amount.toString(),
     );
     const device = await env.program.account.device.fetch(env.device);
-    assert.equal(device.nonce.toNumber(), 1);
+    assert.equal(device.paid.toString(), amount.toString());
+  };
+
+  it("pays old then new cumulative totals", async () => {
+    await claim(env, oneToken().muln(10));
+    await claim(env, oneToken().muln(30));
+    await assertPaidTotal(30);
+  });
+
+  it("pays new then old cumulative totals in either order", async () => {
+    await claim(env, oneToken().muln(30));
+    await claim(env, oneToken().muln(10));
+    await assertPaidTotal(30);
+  });
+
+  it("does not pay a repeated total twice", async () => {
+    const total = oneToken().muln(30);
+    await claim(env, total);
+    await claim(env, total);
+    await assertPaidTotal(30);
+  });
+
+  it("rejects a claim signed by a different key", async () => {
+    let failed = false;
+    try {
+      await claim(env, oneToken(), env.payer, env.payer);
+    } catch {
+      failed = true;
+    }
+    assert.isTrue(failed);
   });
 });
