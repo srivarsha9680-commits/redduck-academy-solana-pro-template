@@ -42,7 +42,9 @@ export const setupVault = async (): Promise<VaultFixture> => {
     .initialize([oracle.publicKey])
     .accountsPartial({
       admin: payer.publicKey,
+      config,
       mint,
+      vault,
       tokenProgram: TOKEN_PROGRAM_ID,
     })
     .instruction();
@@ -52,8 +54,10 @@ export const setupVault = async (): Promise<VaultFixture> => {
     .deposit(oneToken().muln(1_000))
     .accountsPartial({
       depositor: payer.publicKey,
+      config,
       mint,
       depositorTokens: payerTokens,
+      vault,
       tokenProgram: TOKEN_PROGRAM_ID,
     })
     .instruction();

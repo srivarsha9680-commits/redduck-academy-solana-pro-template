@@ -39,9 +39,11 @@ export const withdraw = async (
     .withdraw(amount)
     .accountsPartial({
       caller: env.payer.publicKey,
+      config: env.config,
       mint: env.mint,
       recipientTokens,
       instructions,
+      vault: env.vault,
       tokenProgram: TOKEN_PROGRAM_ID,
     });
   if (legacyAllowlist) {

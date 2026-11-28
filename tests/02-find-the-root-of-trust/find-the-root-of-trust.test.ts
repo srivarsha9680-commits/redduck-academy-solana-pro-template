@@ -9,7 +9,7 @@ import {
 } from "@solana/web3.js";
 import { TOKEN_PROGRAM_ID } from "@solana/spl-token";
 
-import { oneToken, tokenBalance } from "../helpers";
+import { findPDA, oneToken, tokenBalance } from "../helpers";
 import { VaultFixture, setupVault } from "./fixture";
 import { withdraw, withdrawalMessage } from "./actions";
 
@@ -21,6 +21,8 @@ describe("02-find-the-root-of-trust", () => {
   });
 
   it("pays out a withdrawal the oracle signed", async () => {
+    const [canonicalConfig] = findPDA(["config"], env.program);
+    assert.isTrue(env.config.equals(canonicalConfig));
     const config = await env.program.account.config.fetch(env.config);
     assert.deepEqual(config.oracleKeys.map((key) => key.toBase58()), [
       env.oracle.publicKey.toBase58(),
