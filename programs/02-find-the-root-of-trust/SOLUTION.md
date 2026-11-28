@@ -13,7 +13,7 @@ An attacker could therefore create an allowlist with their key, encode an Ed2551
 
 ## The chain after the fix
 
-The `config` account is the root for authorization. It is derived from `[b"config"]` under this program ID, and initialization creates it at that deterministic address. `initialize` validates the supplied oracle keys and stores them in this PDA along with the mint and bump. A permissionless legacy `create_allowlist` remains so the regression test can construct the original attacker-controlled input, but no withdrawal reads that account.
+The `config` account is the root for authorization. It is derived from `[b"config"]` under this program ID, and initialization creates it at that deterministic address exactly once. The admin's initialization argument is copied into `config.oracle_keys`; after initialization there is no instruction that accepts a replacement key list. `withdraw` has no allowlist argument and reads only the key list stored in the config PDA. A permissionless legacy `create_allowlist` remains so the regression test can construct the original attacker-controlled input, but no vault instruction reads that account.
 
 Before the handler runs, Anchor checks that the supplied `config` is the `[b"config"]` PDA using its stored bump. `withdraw` also constrains the mint to `config.mint`, and its vault is the `[b"vault"]` PDA. The `instructions` account has an address constraint equal to `sysvar::instructions::ID`. Anchor evaluates account constraints before entering the handler, so the handler cannot read a caller-chosen account as instruction data.
 
@@ -21,7 +21,7 @@ Once that address check passes, `withdraw` reads instruction zero, explicitly ch
 
 ## One root for every instruction
 
-`initialize` creates the config PDA. `deposit` requires that same PDA and uses the mint recorded in it. `withdraw` requires that same PDA and uses its oracle keys and mint. No instruction accepts a caller-provided key list as an authorization source, so the same deterministic account anchors the vault's configuration across the flow.
+`initialize` creates the config PDA. `deposit` requires that same PDA and uses the mint recorded in it. `withdraw` requires that same PDA and uses its oracle keys and mint. No vault instruction accepts a caller-provided key list as an authorization source, so the same deterministic account anchors the vault's configuration across the flow.
 
 ## Security tests
 

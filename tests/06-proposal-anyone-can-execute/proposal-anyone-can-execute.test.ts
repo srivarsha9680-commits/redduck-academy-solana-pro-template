@@ -13,6 +13,10 @@ describe("06-proposal-anyone-can-execute", () => {
 
   it("executes an approved transfer from the treasury with the vault PDA signing", async () => {
     const [admin, bob] = env.members;
+    assert.isFalse(
+      env.members.some((member) => member.publicKey.equals(env.stranger.publicKey)),
+      "the executor is a fresh non-member keypair",
+    );
     const bobTokens = env.memberTokens(bob.publicKey);
     const transfer = treasuryTransfer(env, bobTokens, oneToken().muln(50));
 

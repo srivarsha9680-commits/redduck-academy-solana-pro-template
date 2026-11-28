@@ -40,6 +40,7 @@ export const setupMultisig = async (): Promise<MultisigFixture> => {
   const { context, program, accounts } = await initBankrun(idl as OpenMultisig);
   const payer = context.payer;
   const members = [payer, accounts[0], accounts[1]];
+  // A freshly generated account distinct from every configured multisig member.
   const stranger = accounts[2];
 
   const config = findPDA(["config"], program)[0];

@@ -10,7 +10,7 @@ The Ed25519 instruction must be the preceding instruction from the canonical ins
 
 ## Why no nonce is needed
 
-A nonce ordered valid messages but prevented out-of-order delivery: if message 2 arrived before message 1, message 2 was rejected. It also only remembered sequence position, not the cumulative amount already paid. The monotonic `paid` value provides replay protection for the economic effect: old and repeated totals cannot increase it or pay again, and no message-history list is needed.
+A nonce ordered valid messages but prevented out-of-order delivery: if message 2 arrived before message 1, message 2 was rejected. It also only remembered sequence position, not the cumulative amount already paid. Simply removing the nonce while keeping delta messages would let the same signed `(device, 10)` claim be submitted repeatedly and pay 10 each time. The monotonic `paid` value instead tracks the economic total: old and repeated cumulative totals cannot increase it or pay again, and no nonce or message-history list is needed.
 
 ## Boundary of oracle consent
 

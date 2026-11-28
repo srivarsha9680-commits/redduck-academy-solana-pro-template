@@ -59,6 +59,50 @@ describe("09-write-the-exit", () => {
     assert.isTrue(settleFailed);
   });
 
+  it("refuses a refund before the round and refund delay have elapsed", async () => {
+    const [alice] = env.players;
+    const deadline = (await getTime(env.context)) + 120n;
+    await openRound(env, 7, deadline);
+    await join(env, 7, alice, oneToken().muln(12));
+    const before = await tokenBalance(env.context, alice.tokens);
+
+    let failed = false;
+    try {
+      await refund(env, 7, alice);
+    } catch {
+      failed = true;
+    }
+    assert.isTrue(failed);
+    assert.equal(
+      (await tokenBalance(env.context, alice.tokens)).toString(),
+      before.toString(),
+    );
+    const round = await env.program.account.round.fetch(env.round(7));
+    assert.isFalse(round.refundStarted);
+  });
+
+  it("refuses to refund the same entry twice", async () => {
+    const [alice] = env.players;
+    const deadline = (await getTime(env.context)) + 1n;
+    await openRound(env, 8, deadline);
+    await join(env, 8, alice, oneToken().muln(15));
+    await timeTravel(env.context, deadline + 61n);
+    await refund(env, 8, alice);
+    const afterFirstRefund = await tokenBalance(env.context, alice.tokens);
+
+    let failed = false;
+    try {
+      await refund(env, 8, alice);
+    } catch {
+      failed = true;
+    }
+    assert.isTrue(failed);
+    assert.equal(
+      (await tokenBalance(env.context, alice.tokens)).toString(),
+      afterFirstRefund.toString(),
+    );
+  });
+
   it("schedules a swap venue change and activates it only after the delay", async () => {
     const newVenue = TOKEN_PROGRAM_ID;
     const configBefore = await env.program.account.config.fetch(env.config);

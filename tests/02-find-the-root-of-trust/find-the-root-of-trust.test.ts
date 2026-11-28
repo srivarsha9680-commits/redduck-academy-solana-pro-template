@@ -13,6 +13,10 @@ describe("02-find-the-root-of-trust", () => {
   });
 
   it("pays out a withdrawal the oracle signed", async () => {
+    const config = await env.program.account.config.fetch(env.config);
+    assert.deepEqual(config.oracleKeys.map((key) => key.toBase58()), [
+      env.oracle.publicKey.toBase58(),
+    ]);
     const before = await tokenBalance(env.context, env.payerTokens);
     await withdraw(env, oneToken().muln(100), env.payerTokens);
     const after = await tokenBalance(env.context, env.payerTokens);
@@ -35,11 +39,11 @@ describe("02-find-the-root-of-trust", () => {
   });
 
   it("blocks the forged-sysvar exploit that worked before the fix", async () => {
-    // Before the fix, withdraw decoded any caller-supplied account as the
-    // instructions sysvar. An attacker could put their own Ed25519 key and a
-    // matching withdrawal message in those bytes, then pair it with an
-    // attacker-controlled allowlist. The config PDA now anchors the key list,
-    // and the account address check rejects the forged source before parsing.
+    // Before the fix, every caller-selected input passed: this allowlist contains
+    // the attacker's key, and the fake sysvar below names that key and the exact
+    // withdrawal message. The transaction also carries the valid Ed25519 check.
+    // The vulnerable handler would accept those inputs; the fixed handler rejects
+    // the fake sysvar address before reading it.
     const attacker = Keypair.generate();
     const attackerAllowlist = Keypair.generate();
     const allowlistIx = await env.program.methods
@@ -64,6 +68,17 @@ describe("02-find-the-root-of-trust", () => {
     });
     const fakeInstructions = Keypair.generate();
     const ixData = Buffer.from(forgedEd25519.data);
+    const publicKeyOffset = ixData.readUInt16LE(6);
+    const messageOffset = ixData.readUInt16LE(10);
+    const messageSize = ixData.readUInt16LE(12);
+    assert.equal(
+      new PublicKey(ixData.subarray(publicKeyOffset, publicKeyOffset + 32)).toBase58(),
+      attacker.publicKey.toBase58(),
+    );
+    assert.deepEqual(
+      ixData.subarray(messageOffset, messageOffset + messageSize),
+      message,
+    );
     const fakeSysvarData = Buffer.alloc(2 + 2 + 2 + 32 + 2 + ixData.length);
     let offset = 0;
     fakeSysvarData.writeUInt16LE(1, offset); // one instruction
