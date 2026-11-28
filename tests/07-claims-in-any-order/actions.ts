@@ -22,6 +22,7 @@ export const claim = async (
   total: BN,
   caller: Keypair = env.payer,
   signer: Keypair = env.oracle,
+  instructions: PublicKey = SYSVAR_INSTRUCTIONS_PUBKEY,
 ) => {
   const signatureCheck = Ed25519Program.createInstructionWithPrivateKey({
     privateKey: signer.secretKey,
@@ -34,7 +35,7 @@ export const claim = async (
       device: env.device,
       mint: env.mint,
       ownerTokens: env.ownerTokens,
-      instructions: SYSVAR_INSTRUCTIONS_PUBKEY,
+      instructions,
       tokenProgram: TOKEN_PROGRAM_ID,
     })
     .instruction();

@@ -1,4 +1,5 @@
 import { assert } from "chai";
+import { Keypair } from "@solana/web3.js";
 
 import { oneToken, tokenBalance } from "../helpers";
 import { ClaimsFixture, setupClaims } from "./fixture";
@@ -48,5 +49,31 @@ describe("07-claims-in-any-order", () => {
       failed = true;
     }
     assert.isTrue(failed);
+  });
+
+  it("rejects a valid oracle signature paired with a noncanonical instructions account", async () => {
+    const total = oneToken();
+    const beforeBalance = await tokenBalance(env.context, env.ownerTokens);
+    let failed = false;
+    try {
+      await claim(
+        env,
+        total,
+        env.payer,
+        env.oracle,
+        Keypair.generate().publicKey,
+      );
+    } catch {
+      failed = true;
+    }
+    assert.isTrue(failed, "the canonical instructions sysvar address is required");
+    assert.equal(
+      (await tokenBalance(env.context, env.ownerTokens)).toString(),
+      beforeBalance.toString(),
+    );
+    assert.equal(
+      (await env.program.account.device.fetch(env.device)).paid.toString(),
+      "0",
+    );
   });
 });

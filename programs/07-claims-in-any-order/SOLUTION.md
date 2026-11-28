@@ -6,7 +6,7 @@ The oracle signs `(device, cumulative_total)`. If 10 tokens and then 30 tokens a
 
 ## What claim compares
 
-The Ed25519 instruction must be the preceding instruction from the canonical instructions sysvar, its signer must equal the oracle in the config PDA, and its message must equal the device key plus the requested total. After signature validation, claim compares that total only with `device.paid`. A larger total pays the difference and advances `paid`; an equal or smaller total returns without a transfer or state change.
+The account constraint requires the canonical instructions sysvar address before the handler reads it. `load_instruction_at_checked(0, ...)` then loads the preceding Ed25519 instruction through Solana's checked sysvar API. The parsed signer must equal `config.oracle`, and the signed message must equal the device key plus the requested cumulative total. A negative test supplies a valid signature from the configured oracle with a random instructions account and confirms the claim fails without changing tokens or `paid`. After those signature checks, claim compares the total with `device.paid`: a larger total pays the difference and advances `paid`; an equal or smaller total returns without a transfer or state change.
 
 ## Why no nonce is needed
 
